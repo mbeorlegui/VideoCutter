@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -38,10 +38,34 @@ class _CompactPlainTextEdit(QPlainTextEdit):
 
 
 class _CompactTableWidget(QTableWidget):
-    """QTableWidget with a balanced sizeHint for a clean 50/50 split without outer scrollbars."""
+    """QTableWidget with a balanced sizeHint and a calm empty-state watermark when 0 rows exist."""
+
+    def __init__(self, rows: int, cols: int, parent=None) -> None:
+        super().__init__(rows, cols, parent)
+        self._empty_text: str = ""
+        self._empty_color: str = "#64748B"
+
+    def set_empty_placeholder(self, text: str, color: str) -> None:
+        self._empty_text = text
+        self._empty_color = color
+        self.viewport().update()
 
     def sizeHint(self) -> QSize:
         return QSize(360, 125)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.rowCount() == 0 and self._empty_text:
+            painter = QPainter(self.viewport())
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QColor(self._empty_color))
+            rect = QRectF(self.viewport().rect()).adjusted(20, 12, -20, -12)
+            painter.drawText(
+                rect,
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                self._empty_text,
+            )
+            painter.end()
 
 
 class SegmentsPanel(QFrame):
@@ -137,7 +161,7 @@ class SegmentsPanel(QFrame):
 
         layout.addLayout(header_row)
 
-        # Split between raw text input and structured live-validated table
+        # Split between raw text input and structured live-validated table (50% / 50%)
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setHandleWidth(10)
 
@@ -151,6 +175,7 @@ class SegmentsPanel(QFrame):
         self._raw_edit.setObjectName("RawTimestampsEdit")
         self._raw_edit.setMinimumHeight(110)
         self._raw_edit.textChanged.connect(self._on_raw_text_changed)
+        self._raw_edit.cursorPositionChanged.connect(self._on_cursor_position_changed)
         left_layout.addWidget(self._raw_label)
         left_layout.addWidget(self._raw_edit)
 
@@ -165,16 +190,18 @@ class SegmentsPanel(QFrame):
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self._table.verticalHeader().setVisible(False)
-        self._table.verticalHeader().setDefaultSectionSize(34)
+        self._table.verticalHeader().setDefaultSectionSize(33)
         self._table.setShowGrid(False)
         self._table.setAlternatingRowColors(False)
         self._table.setMinimumHeight(110)
         self._table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._table.itemChanged.connect(self._on_table_item_changed)
+        self._table.itemSelectionChanged.connect(self._update_row_action_states)
 
         hdr = self._table.horizontalHeader()
         hdr.setHighlightSections(False)
         hdr.setStretchLastSection(False)
+        hdr.setMinimumSectionSize(26)
         hdr.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -182,7 +209,7 @@ class SegmentsPanel(QFrame):
         hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
-        self._table.setColumnWidth(5, 86)
+        self._table.setColumnWidth(5, 62)
 
         right_layout.addWidget(self._table_label)
         right_layout.addWidget(self._table)
@@ -214,15 +241,49 @@ class SegmentsPanel(QFrame):
         self.set_theme(self._theme)
         self.retranslate()
 
+    def _empty_table_watermark_text(self) -> str:
+        return (
+            f"{self._tr.t('segments.col_start')} – {self._tr.t('segments.col_end')}   ·   "
+            f"{self._tr.t('segments.col_duration')}   ·   {self._tr.t('segments.col_title')}"
+        )
+
     def set_theme(self, theme: ThemePalette) -> None:
         self._theme = theme
         self._import_btn.setIcon(svg_icon("file_text", theme.text_secondary, size=14))
         self._add_btn.setIcon(svg_icon("plus", theme.accent_text, size=13, stroke_width=2.2))
-        self._up_btn.setIcon(svg_icon("arrow_up", theme.text_secondary, size=14))
-        self._down_btn.setIcon(svg_icon("arrow_down", theme.text_secondary, size=14))
-        self._remove_btn.setIcon(svg_icon("x", theme.text_secondary, size=14))
-        self._clear_btn.setIcon(svg_icon("trash", theme.danger_text, size=13))
+        self._table.set_empty_placeholder(
+            self._empty_table_watermark_text(), theme.text_muted
+        )
         self._rebuild_table_and_summary()
+        self._update_row_action_states()
+
+    def _update_row_action_states(self) -> None:
+        t = self._theme
+        row = self._table.currentRow()
+        total = self._table.rowCount()
+        has_text = bool(self._raw_edit.toPlainText().strip())
+
+        can_up = 0 < row < total
+        can_down = 0 <= row < (total - 1)
+        can_remove = 0 <= row < total
+
+        self._up_btn.setEnabled(can_up)
+        self._down_btn.setEnabled(can_down)
+        self._remove_btn.setEnabled(can_remove)
+        self._clear_btn.setEnabled(has_text)
+
+        self._up_btn.setIcon(
+            svg_icon("arrow_up", t.text_secondary if can_up else t.text_muted, size=14)
+        )
+        self._down_btn.setIcon(
+            svg_icon("arrow_down", t.text_secondary if can_down else t.text_muted, size=14)
+        )
+        self._remove_btn.setIcon(
+            svg_icon("x", t.text_secondary if can_remove else t.text_muted, size=14)
+        )
+        self._clear_btn.setIcon(
+            svg_icon("trash", t.danger_text if has_text else t.text_muted, size=13)
+        )
 
     def retranslate(self) -> None:
         step_num, clean_title = split_step_title(self._tr.t("segments.section"))
@@ -231,6 +292,7 @@ class SegmentsPanel(QFrame):
         self._section_title.setText(clean_title)
 
         self._import_btn.setText(self._tr.t("segments.import_txt"))
+        self._import_btn.setToolTip(f"{self._tr.t('segments.import_txt')} (Ctrl+I)")
         self._add_btn.setText(self._tr.t("segments.add_row"))
         self._up_btn.setToolTip(self._tr.t("segments.move_up"))
         self._down_btn.setToolTip(self._tr.t("segments.move_down"))
@@ -240,6 +302,9 @@ class SegmentsPanel(QFrame):
         self._raw_label.setText(self._tr.t("segments.raw_label"))
         self._table_label.setText(self._tr.t("segments.table_label"))
         self._raw_edit.setPlaceholderText(self._tr.t("segments.raw_placeholder"))
+        self._table.set_empty_placeholder(
+            self._empty_table_watermark_text(), self._theme.text_muted
+        )
         self._table.setHorizontalHeaderLabels(
             [
                 self._tr.t("segments.col_order"),
@@ -293,6 +358,16 @@ class SegmentsPanel(QFrame):
         self._parsed_lines = parse_timestamps_text(self._raw_edit.toPlainText())
         self._rebuild_table_and_summary()
 
+    def _on_cursor_position_changed(self) -> None:
+        if self._syncing or self._table.rowCount() == 0:
+            return
+        cursor_line = self._raw_edit.textCursor().blockNumber()
+        active_indices = self._active_non_empty_line_indices()
+        if cursor_line in active_indices:
+            target_row = active_indices.index(cursor_line)
+            if 0 <= target_row < self._table.rowCount() and self._table.currentRow() != target_row:
+                self._table.selectRow(target_row)
+
     def _rebuild_table_and_summary(self) -> None:
         self._syncing = True
         try:
@@ -303,6 +378,7 @@ class SegmentsPanel(QFrame):
             normal_fg = QBrush(QColor(t.text_primary))
             muted_fg = QBrush(QColor(t.text_muted))
 
+            prev_row = self._table.currentRow()
             self._table.setRowCount(len(self._parsed_lines))
             valid_idx = 0
             valid_count = 0
@@ -335,7 +411,11 @@ class SegmentsPanel(QFrame):
                     dur_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
 
                     title_item = QTableWidgetItem(seg.title)
-                    status_item = QTableWidgetItem(self._tr.t("segments.status_ok"))
+                    if seg.title:
+                        title_item.setToolTip(seg.title)
+
+                    ok_label = f"✓ {self._tr.t('segments.status_ok')}"
+                    status_item = QTableWidgetItem(ok_label)
                     status_item.setFlags(status_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     status_item.setForeground(ok_fg)
                     status_font = QFont(self.font())
@@ -373,9 +453,11 @@ class SegmentsPanel(QFrame):
                             **parsed.error_params,
                         )
 
+                    if title_item.text():
+                        title_item.setToolTip(title_item.text())
                     dur_item.setFlags(dur_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     dur_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                    status_item = QTableWidgetItem(err_text)
+                    status_item = QTableWidgetItem(f"⚠ {err_text}")
                     status_item.setFlags(status_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     status_item.setToolTip(err_text)
 
@@ -384,6 +466,13 @@ class SegmentsPanel(QFrame):
                         item.setBackground(err_bg)
                         item.setForeground(err_fg)
                         self._table.setItem(row, col, item)
+
+            # Give Title maximum space when all rows are valid; widen Status when errors exist
+            self._table.setColumnWidth(5, 132 if error_count > 0 else 64)
+
+            if self._table.rowCount() > 0:
+                sel_row = prev_row if 0 <= prev_row < self._table.rowCount() else 0
+                self._table.selectRow(sel_row)
 
             # Update summary status bar
             if not self._parsed_lines:
@@ -415,6 +504,8 @@ class SegmentsPanel(QFrame):
             self._summary_label.style().unpolish(self._summary_label)
             self._summary_label.style().polish(self._summary_label)
 
+            self._table.viewport().update()
+            self._update_row_action_states()
             self.validation_changed.emit(valid_count, error_count)
         finally:
             self._syncing = False

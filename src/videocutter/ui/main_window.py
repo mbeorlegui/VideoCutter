@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread
@@ -72,7 +73,7 @@ from videocutter.ui.widgets.controls import (
     split_step_title,
 )
 from videocutter.ui.widgets.history_panel import HistoryPanel
-from videocutter.ui.widgets.progress_dialog import ProgressDialog
+from videocutter.ui.widgets.progress_dialog import ProgressDialog, format_elapsed_time
 from videocutter.ui.widgets.segments_panel import SegmentsPanel
 from videocutter.ui.workers import ProcessingWorker
 
@@ -88,6 +89,15 @@ def _open_folder_in_explorer(folder: Path, highlight_file: Path | None = None) -
             os.startfile(str(folder.resolve()))  # type: ignore[attr-defined]
     else:
         subprocess.Popen(["xdg-open", str(folder.resolve())])
+
+
+def _play_video_file(video_path: Path) -> None:
+    if not video_path.is_file():
+        return
+    if os.name == "nt":
+        os.startfile(str(video_path.resolve()))  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen(["xdg-open", str(video_path.resolve())])
 
 
 class MainWindow(QMainWindow):
@@ -106,6 +116,7 @@ class MainWindow(QMainWindow):
         self._active_worker: ProcessingWorker | None = None
         self._active_cancel_token: CancelToken | None = None
         self._progress_dialog: ProgressDialog | None = None
+        self._job_started_at: float = 0.0
 
         self.setMinimumSize(1020, 680)
         self._apply_default_window_geometry()
@@ -143,6 +154,22 @@ class MainWindow(QMainWindow):
     def _setup_shortcuts(self) -> None:
         self._theme_shortcut = QShortcut(QKeySequence("Ctrl+Shift+L"), self)
         self._theme_shortcut.activated.connect(self.toggle_theme)
+
+        self._browse_shortcut = QShortcut(QKeySequence("Ctrl+O"), self)
+        self._browse_shortcut.activated.connect(self._on_browse_video)
+
+        self._import_shortcut = QShortcut(QKeySequence("Ctrl+I"), self)
+        self._import_shortcut.activated.connect(self._segments_panel._on_import_txt)
+
+        self._new_shortcut = QShortcut(QKeySequence("Ctrl+N"), self)
+        self._new_shortcut.activated.connect(self._reset_workspace)
+
+        self._process_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
+        self._process_shortcut.activated.connect(self._on_process_shortcut)
+
+    def _on_process_shortcut(self) -> None:
+        if self._process_btn.isEnabled():
+            self._on_process_clicked()
 
     def _build_ui(self) -> None:
         root = QWidget()
@@ -335,6 +362,7 @@ class MainWindow(QMainWindow):
         url_row = QHBoxLayout()
         url_row.setSpacing(8)
         self._url_edit = QLineEdit()
+        self._url_edit.textChanged.connect(self._check_url_format_live)
         self._res_label = QLabel()
         self._res_label.setProperty("class", "FieldLabel")
         self._res_combo = StyledComboBox()
@@ -346,8 +374,23 @@ class MainWindow(QMainWindow):
         url_row.addWidget(self._res_label)
         url_row.addWidget(self._res_combo)
 
+        self._invalid_url_frame = QFrame()
+        self._invalid_url_frame.setObjectName("WarningBannerFrame")
+        url_warn_layout = QHBoxLayout(self._invalid_url_frame)
+        url_warn_layout.setContentsMargins(11, 8, 11, 8)
+        url_warn_layout.setSpacing(8)
+        self._invalid_url_icon = QLabel()
+        self._invalid_url_icon.setFixedSize(16, 16)
+        self._invalid_url_banner = QLabel()
+        self._invalid_url_banner.setObjectName("WarningBanner")
+        self._invalid_url_banner.setWordWrap(True)
+        url_warn_layout.addWidget(self._invalid_url_icon)
+        url_warn_layout.addWidget(self._invalid_url_banner, stretch=1)
+        self._invalid_url_frame.setVisible(False)
+
         self._keep_downloaded_cb = ToggleSwitch()
         url_col.addLayout(url_row)
+        url_col.addWidget(self._invalid_url_frame)
         url_col.addWidget(self._keep_downloaded_cb)
 
         self._url_container.setVisible(False)
@@ -496,6 +539,9 @@ class MainWindow(QMainWindow):
         self._missing_file_icon.setPixmap(
             render_svg_pixmap("alert_triangle", theme.warning_text, size=15)
         )
+        self._invalid_url_icon.setPixmap(
+            render_svg_pixmap("alert_triangle", theme.warning_text, size=15)
+        )
         self._drop_hint_icon.setPixmap(render_svg_pixmap("upload", theme.text_muted, size=14))
 
         self._refresh_segmented_icons()
@@ -601,7 +647,9 @@ class MainWindow(QMainWindow):
         self._radio_url.setText(self._tr.t("source.mode_url"))
         self._local_path_edit.setPlaceholderText(self._tr.t("source.local_placeholder"))
         self._browse_video_btn.setText(self._tr.t("source.browse"))
+        self._browse_video_btn.setToolTip(f"{self._tr.t('source.browse')} (Ctrl+O)")
         self._missing_file_banner.setText(self._tr.t("history.missing_file_warning"))
+        self._invalid_url_banner.setText(self._tr.t("error.invalid_url"))
         self._url_edit.setPlaceholderText(self._tr.t("source.url_placeholder"))
         self._res_label.setText(self._tr.t("source.resolution_label"))
         self._keep_downloaded_cb.setText(self._tr.t("source.keep_downloaded"))
@@ -623,9 +671,10 @@ class MainWindow(QMainWindow):
         self._output_dir_edit.setPlaceholderText(self._tr.t("export.output_dir_placeholder"))
         self._choose_dir_btn.setText(self._tr.t("export.choose_dir"))
         self._output_name_label.setText(self._tr.t("export.output_name_label"))
-        self._output_name_edit.setPlaceholderText(self._tr.t("export.output_name_placeholder"))
+        self._update_output_name_placeholder()
         self._drop_hint_label.setText(self._tr.t("source.drop_hint"))
         self._process_btn.setText(self._tr.t("export.process_btn"))
+        self._process_btn.setToolTip(f"{self._tr.t('export.process_btn')} (Ctrl+Enter)")
 
         self._history_panel.retranslate()
         self._segments_panel.retranslate()
@@ -643,10 +692,14 @@ class MainWindow(QMainWindow):
         self._refresh_segmented_icons()
         if not is_local:
             self._missing_file_frame.setVisible(False)
+            self._check_url_format_live()
         else:
+            self._invalid_url_frame.setVisible(False)
             self._check_missing_local_file()
+        self._update_output_name_placeholder()
 
     def _check_missing_local_file(self) -> None:
+        self._update_output_name_placeholder()
         if not self._radio_local.isChecked():
             self._missing_file_frame.setVisible(False)
             return
@@ -655,6 +708,24 @@ class MainWindow(QMainWindow):
             self._missing_file_frame.setVisible(True)
         else:
             self._missing_file_frame.setVisible(False)
+
+    def _check_url_format_live(self) -> None:
+        if self._radio_local.isChecked():
+            self._invalid_url_frame.setVisible(False)
+            return
+        url_text = self._url_edit.text().strip()
+        self._invalid_url_frame.setVisible(bool(url_text) and not validate_url(url_text))
+
+    def _update_output_name_placeholder(self) -> None:
+        base_ph = self._tr.t("export.output_name_placeholder")
+        if self._radio_local.isChecked():
+            path_text = self._local_path_edit.text().strip()
+            if path_text:
+                stem = Path(path_text).stem
+                if stem:
+                    self._output_name_edit.setPlaceholderText(f"{stem}  ·  {base_ph}")
+                    return
+        self._output_name_edit.setPlaceholderText(base_ph)
 
     def _on_browse_video(self) -> None:
         file_path, _ = QFileDialog.getOpenFileName(
@@ -695,6 +766,8 @@ class MainWindow(QMainWindow):
         self._output_name_edit.clear()
         self._segments_panel.set_raw_text("")
         self._missing_file_frame.setVisible(False)
+        self._invalid_url_frame.setVisible(False)
+        self._update_output_name_placeholder()
 
     def _load_history_entry(self, entry: HistoryEntry) -> None:
         self._active_history_id = entry.id
@@ -831,6 +904,7 @@ class MainWindow(QMainWindow):
         )
 
     def _start_worker(self, source: VideoSource, segments, options: ExportOptions) -> None:
+        self._job_started_at = time.monotonic()
         self._active_cancel_token = CancelToken()
         self._progress_dialog = ProgressDialog(self._tr, parent=self, theme=self._theme)
         self._progress_dialog.cancel_requested.connect(self._active_cancel_token.cancel)
@@ -845,6 +919,7 @@ class MainWindow(QMainWindow):
         self._active_worker.progress_changed.connect(self._on_worker_progress)
         self._active_worker.finished.connect(self._on_worker_finished)
         self._active_worker.duration_error.connect(self._on_worker_duration_error)
+        self._active_worker.download_failed.connect(self._on_worker_download_failed)
         self._active_worker.cancelled.connect(self._on_worker_cancelled)
         self._active_worker.failed.connect(self._on_worker_failed)
 
@@ -871,8 +946,14 @@ class MainWindow(QMainWindow):
             self._progress_dialog.update_progress(progress)
 
     def _on_worker_finished(self, result: JobResult) -> None:
+        if self._progress_dialog is not None:
+            elapsed_sec = self._progress_dialog.elapsed_seconds
+        elif self._job_started_at > 0:
+            elapsed_sec = max(0.0, time.monotonic() - self._job_started_at)
+        else:
+            elapsed_sec = 0.0
         self._cleanup_worker()
-        self._show_result_dialog(result)
+        self._show_result_dialog(result, elapsed_seconds=elapsed_sec)
 
     def _on_worker_duration_error(self, issues: list[ValidationIssue]) -> None:
         self._cleanup_worker()
@@ -891,6 +972,27 @@ class MainWindow(QMainWindow):
             self._tr.t("error.cancelled"),
         )
 
+    def _on_worker_download_failed(self, error_code: str, detail: str) -> None:
+        self._cleanup_worker()
+        key_map = {
+            "NO_INTERNET": "error.no_internet",
+            "CONNECTION_LOST": "error.connection_lost",
+            "VIDEO_UNAVAILABLE": "error.video_unavailable",
+        }
+        key = key_map.get(error_code)
+        if key:
+            QMessageBox.warning(
+                self,
+                self._tr.t("error.title"),
+                self._tr.t(key),
+            )
+        else:
+            QMessageBox.critical(
+                self,
+                self._tr.t("error.title"),
+                self._tr.t("error.unexpected", detail=detail),
+            )
+
     def _on_worker_failed(self, detail: str) -> None:
         self._cleanup_worker()
         QMessageBox.critical(
@@ -899,19 +1001,24 @@ class MainWindow(QMainWindow):
             self._tr.t("error.unexpected", detail=detail),
         )
 
-    def _show_result_dialog(self, result: JobResult) -> None:
+    def _build_result_dialog(self, result: JobResult, elapsed_seconds: float = 0.0) -> QDialog:
         dlg = QDialog(self)
         dlg.setWindowTitle(self._tr.t("result.title"))
-        dlg.setMinimumWidth(480)
+        dlg.setMinimumWidth(500)
         apply_windows_titlebar_theme(dlg, self._theme.is_dark)
 
         layout = QVBoxLayout(dlg)
         layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(14)
+        layout.setSpacing(13)
 
         dur_str = format_timestamp(result.total_duration_seconds)
-        if len(result.output_files) == 1 and self._radio_concat.isChecked():
+        is_single_video = len(result.output_files) == 1
+        if is_single_video and self._radio_concat.isChecked():
             body = self._tr.t("result.body_concat", count=result.clips_count, duration=dur_str)
+            path_display = str(result.output_files[0])
+            highlight = result.output_files[0]
+        elif is_single_video:
+            body = self._tr.t("result.body_separate", count=result.clips_count, duration=dur_str)
             path_display = str(result.output_files[0])
             highlight = result.output_files[0]
         else:
@@ -930,6 +1037,21 @@ class MainWindow(QMainWindow):
         title_row.addWidget(ok_icon)
         title_row.addWidget(msg_label, stretch=1)
 
+        # Elapsed processing/download time row
+        elapsed_row = QHBoxLayout()
+        elapsed_row.setContentsMargins(34, 0, 0, 2)
+        elapsed_row.setSpacing(6)
+        clock_icon = QLabel()
+        clock_icon.setFixedSize(14, 14)
+        clock_icon.setPixmap(render_svg_pixmap("clock", self._theme.text_muted, size=14))
+        elapsed_str = format_elapsed_time(elapsed_seconds)
+        elapsed_label = QLabel(self._tr.t("result.elapsed", elapsed=elapsed_str))
+        elapsed_label.setObjectName("ResultElapsedLabel")
+        elapsed_label.setProperty("class", "MutedLabel")
+        elapsed_row.addWidget(clock_icon)
+        elapsed_row.addWidget(elapsed_label)
+        elapsed_row.addStretch()
+
         path_box = QFrame()
         path_box.setObjectName("ResultPathBox")
         path_layout = QVBoxLayout(path_box)
@@ -944,22 +1066,45 @@ class MainWindow(QMainWindow):
         btn_row.setSpacing(8)
         btn_row.addStretch()
         close_btn = QPushButton(self._tr.t("result.close"))
+        close_btn.setObjectName("ResultCloseButton")
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.clicked.connect(dlg.accept)
+        btn_row.addWidget(close_btn)
 
         open_btn = QPushButton(self._tr.t("result.open_folder"))
-        open_btn.setObjectName("PrimaryButton")
         open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        open_btn.setIcon(svg_icon("external_link", self._theme.cta_fg, size=15))
         open_btn.setIconSize(QSize(15, 15))
         open_btn.clicked.connect(lambda: _open_folder_in_explorer(result.output_dir, highlight))
 
-        btn_row.addWidget(close_btn)
-        btn_row.addWidget(open_btn)
+        if is_single_video:
+            single_file = result.output_files[0]
+            open_btn.setIcon(svg_icon("external_link", self._theme.text_secondary, size=15))
+            btn_row.addWidget(open_btn)
+
+            play_btn = QPushButton(self._tr.t("result.play_video"))
+            play_btn.setObjectName("PrimaryButton")
+            play_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            play_btn.setIcon(svg_icon("play", self._theme.cta_fg, size=15))
+            play_btn.setIconSize(QSize(15, 15))
+            play_btn.setDefault(True)
+            play_btn.clicked.connect(lambda: _play_video_file(single_file))
+            btn_row.addWidget(play_btn)
+            play_btn.setFocus()
+        else:
+            open_btn.setObjectName("PrimaryButton")
+            open_btn.setIcon(svg_icon("external_link", self._theme.cta_fg, size=15))
+            open_btn.setDefault(True)
+            btn_row.addWidget(open_btn)
+            open_btn.setFocus()
 
         layout.addLayout(title_row)
+        layout.addLayout(elapsed_row)
         layout.addWidget(path_box)
         layout.addLayout(btn_row)
+        return dlg
+
+    def _show_result_dialog(self, result: JobResult, elapsed_seconds: float = 0.0) -> None:
+        dlg = self._build_result_dialog(result, elapsed_seconds=elapsed_seconds)
         dlg.exec()
 
     # --- Drag & Drop ---

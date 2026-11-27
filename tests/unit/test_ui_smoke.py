@@ -6,9 +6,9 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
-from videocutter.domain.models import JobProgress
+from videocutter.domain.models import JobProgress, JobResult
 from videocutter.i18n import Translator
 from videocutter.ui.main_window import MainWindow
 from videocutter.ui.widgets.progress_dialog import ProgressDialog, format_elapsed_time
@@ -117,3 +117,87 @@ def test_progress_dialog_displays_elapsed_time():
         assert not dlg._elapsed_timer.isActive()
     finally:
         dlg.close()
+
+
+def test_contextual_row_actions_and_live_url_validation(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    _get_app()
+
+    win = MainWindow()
+    try:
+        sp = win._segments_panel
+        # Initially empty: row action buttons & clear button disabled
+        assert not sp._up_btn.isEnabled()
+        assert not sp._down_btn.isEnabled()
+        assert not sp._remove_btn.isEnabled()
+        assert not sp._clear_btn.isEnabled()
+
+        # With 2 rows and row 0 selected: Down, Remove, Clear enabled; Up disabled
+        sp.set_raw_text("00:10 - 00:25 Salida\n01:00 - 01:15 Gol")
+        assert not sp._up_btn.isEnabled()
+        assert sp._down_btn.isEnabled()
+        assert sp._remove_btn.isEnabled()
+        assert sp._clear_btn.isEnabled()
+
+        # Select row 1: Up enabled, Down disabled
+        sp._table.selectRow(1)
+        assert sp._up_btn.isEnabled()
+        assert not sp._down_btn.isEnabled()
+
+        # Live URL validation banner
+        win._radio_url.setChecked(True)
+        win._url_edit.setText("not-a-valid-url")
+        assert not win._invalid_url_frame.isHidden()
+        win._url_edit.setText("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assert win._invalid_url_frame.isHidden()
+    finally:
+        win.close()
+
+
+def test_result_dialog_elapsed_time_and_single_video_play_button(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    _get_app()
+
+    win = MainWindow()
+    try:
+        single_out = tmp_path / "merged.mp4"
+        single_out.write_bytes(b"fake")
+        single_result = JobResult(
+            output_files=[single_out],
+            output_dir=tmp_path,
+            total_duration_seconds=75.0,
+            clips_count=2,
+        )
+        dlg_single = win._build_result_dialog(single_result, elapsed_seconds=83.0)
+        try:
+            elapsed_lbl = dlg_single.findChild(QLabel, "ResultElapsedLabel")
+            assert elapsed_lbl is not None
+            assert "01:23" in elapsed_lbl.text()
+
+            btn_texts = [b.text() for b in dlg_single.findChildren(QPushButton)]
+            assert "Reproducir video" in btn_texts
+            assert "Abrir carpeta" in btn_texts
+            assert "Cerrar" in btn_texts
+        finally:
+            dlg_single.close()
+
+        # Multiple output clips -> no "Reproducir video" button
+        multi_result = JobResult(
+            output_files=[tmp_path / "c1.mp4", tmp_path / "c2.mp4"],
+            output_dir=tmp_path,
+            total_duration_seconds=45.0,
+            clips_count=2,
+        )
+        dlg_multi = win._build_result_dialog(multi_result, elapsed_seconds=19.0)
+        try:
+            elapsed_lbl2 = dlg_multi.findChild(QLabel, "ResultElapsedLabel")
+            assert elapsed_lbl2 is not None
+            assert "00:19" in elapsed_lbl2.text()
+
+            btn_texts2 = [b.text() for b in dlg_multi.findChildren(QPushButton)]
+            assert "Reproducir video" not in btn_texts2
+            assert "Abrir carpeta" in btn_texts2
+        finally:
+            dlg_multi.close()
+    finally:
+        win.close()

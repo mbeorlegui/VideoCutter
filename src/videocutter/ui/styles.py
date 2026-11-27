@@ -242,7 +242,12 @@ QPushButton.SegmentedOption:hover {{
 QPushButton.SegmentedOption:checked {{
     background-color: {t.segmented_active_bg};
     color: {t.text_primary};
-    border: 1px solid {t.segmented_active_border};
+    border: 1px solid {t.accent_soft_border};
+    font-weight: 700;
+}}
+
+QPushButton:focus {{
+    border: 1.5px solid {t.accent};
 }}
 
 /* ===== Warning / Info Banners ===== */
@@ -415,10 +420,16 @@ QPushButton#IconActionButton {{
     max-height: 26px;
 }}
 
-QPushButton#IconActionButton:hover {{
+QPushButton#IconActionButton:hover:enabled {{
     background-color: {t.bg_surface_hover};
     color: {t.text_primary};
     border-color: {t.border_hover};
+}}
+
+QPushButton#IconActionButton:disabled {{
+    background-color: transparent;
+    color: {t.text_muted};
+    border-color: {t.border};
 }}
 
 QPushButton#DangerGhostButton {{
@@ -473,8 +484,12 @@ QTableWidget {{
     selection-color: {t.selection_fg};
 }}
 
+QTableWidget:focus {{
+    border: 1.5px solid {t.accent};
+}}
+
 QTableWidget::item {{
-    padding: 4px 8px;
+    padding: 3px 6px;
     border-bottom: 1px solid {t.border};
 }}
 
@@ -488,7 +503,7 @@ QHeaderView::section {{
     color: {t.text_muted};
     font-weight: 700;
     font-size: 11.5px;
-    padding: 7px 8px;
+    padding: 6px 6px;
     border: none;
     border-bottom: 1px solid {t.border};
 }}

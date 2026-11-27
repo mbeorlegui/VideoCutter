@@ -45,7 +45,7 @@
   "segments.col_start": "Inizio",
   "segments.col_end": "Fine",
   "segments.col_duration": "Durata",
-  "segments.col_title": "Titolo / Nome traccia",
+  "segments.col_title": "Titolo / Traccia",
   "segments.col_status": "Stato",
   "segments.status_ok": "OK",
   "segments.summary_valid": "{valid} clip pronta/e · Durata totale: {duration}",
@@ -79,7 +79,9 @@
   "result.title": "Esportazione completata",
   "result.body_concat": "Video unito creato con {count} clip ({duration}).",
   "result.body_separate": "Esportate {count} clip separate ({duration} totali).",
+  "result.elapsed": "Tempo impiegato: {elapsed}",
   "result.path_label": "Percorso: {path}",
+  "result.play_video": "Riproduci video",
   "result.open_folder": "Apri cartella",
   "result.close": "Chiudi",
 
@@ -93,6 +95,9 @@
   "error.missing_output_dir": "Scegli una cartella di destinazione per salvare il risultato.",
   "error.ffmpeg_missing": "FFmpeg non trovato ({path}). Reinstalla l'app o esegui lo script di download di FFmpeg.",
   "error.cancelled": "Elaborazione annullata dall'utente.",
+  "error.no_internet": "Nessuna connessione a internet rilevata.\nRiconnettiti a una rete e riprova a scaricare il video.",
+  "error.connection_lost": "La connessione a internet si è interrotta durante il download.\nVerifica la connessione, riconnettiti e riprova.",
+  "error.video_unavailable": "Il video non è disponibile o non esiste.\nControlla che l'URL sia corretto e riprova.",
   "error.unexpected": "Si è verificato un errore durante l'elaborazione:\n{detail}",
 
   "parse.ERR_INVALID_FORMAT": "Formato non valido. Usa Inizio - Fine (es: 12:30 - 12:45 Titolo)",

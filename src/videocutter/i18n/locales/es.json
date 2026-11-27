@@ -45,7 +45,7 @@
   "segments.col_start": "Inicio",
   "segments.col_end": "Fin",
   "segments.col_duration": "Duración",
-  "segments.col_title": "Título / Nombre de pista",
+  "segments.col_title": "Título / Pista",
   "segments.col_status": "Estado",
   "segments.status_ok": "OK",
   "segments.summary_valid": "{valid} corte(s) listo(s) · Duración total: {duration}",
@@ -79,7 +79,9 @@
   "result.title": "Exportación finalizada",
   "result.body_concat": "Se creó el video unido con {count} corte(s) ({duration}).",
   "result.body_separate": "Se exportaron {count} clips separados ({duration} en total).",
+  "result.elapsed": "Tiempo empleado: {elapsed}",
   "result.path_label": "Ubicación: {path}",
+  "result.play_video": "Reproducir video",
   "result.open_folder": "Abrir carpeta",
   "result.close": "Cerrar",
 
@@ -93,6 +95,9 @@
   "error.missing_output_dir": "Elegí una carpeta de destino para guardar el resultado.",
   "error.ffmpeg_missing": "No se encontró FFmpeg ({path}). Reinstalá la aplicación o ejecutá el script de descarga de FFmpeg.",
   "error.cancelled": "El proceso fue cancelado por el usuario.",
+  "error.no_internet": "No se detectó conexión a internet.\nConectate nuevamente a una red e intentá descargar el video otra vez.",
+  "error.connection_lost": "Se perdió la conexión a internet durante la descarga.\nVerificá tu conexión, volvé a conectarte e intentá nuevamente.",
+  "error.video_unavailable": "El video no está disponible o no existe.\nPor favor, revisá que la URL sea correcta e intentá nuevamente.",
   "error.unexpected": "Ocurrió un error durante el procesamiento:\n{detail}",
 
   "parse.ERR_INVALID_FORMAT": "Formato inválido. Usá Inicio - Fin (ej: 12:30 - 12:45 Título)",

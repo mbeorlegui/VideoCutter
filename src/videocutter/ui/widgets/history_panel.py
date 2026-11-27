@@ -269,6 +269,7 @@ class HistoryPanel(QFrame):
     def retranslate(self) -> None:
         self._title_label.setText(self._tr.t("history.title"))
         self._new_btn.setText(self._tr.t("history.new"))
+        self._new_btn.setToolTip(f"{self._tr.t('history.new')} (Ctrl+N)")
         self._empty_label.setText(self._tr.t("history.empty"))
         self._empty_hint.setText(self._tr.t("history.empty_hint"))
         self._delete_btn.setText(self._tr.t("history.delete"))

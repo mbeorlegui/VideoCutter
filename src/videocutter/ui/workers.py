@@ -9,6 +9,7 @@ from videocutter.application.ports import (
     CancelToken,
     JobCancelledError,
     SegmentDurationError,
+    VideoDownloadError,
 )
 from videocutter.domain.models import ClipSegment, ExportOptions, JobProgress, JobResult, VideoSource
 
@@ -19,6 +20,7 @@ class ProcessingWorker(QObject):
     progress_changed = Signal(object)  # JobProgress
     finished = Signal(object)  # JobResult
     duration_error = Signal(object)  # list[ValidationIssue]
+    download_failed = Signal(str, str)  # error_code, detail
     cancelled = Signal()
     failed = Signal(str)
 
@@ -51,6 +53,11 @@ class ProcessingWorker(QObject):
             self.cancelled.emit()
         except SegmentDurationError as exc:
             self.duration_error.emit(exc.issues)
+        except VideoDownloadError as exc:
+            if exc.error_code:
+                self.download_failed.emit(exc.error_code, str(exc))
+            else:
+                self.failed.emit(str(exc))
         except Exception as exc:
             self.failed.emit(str(exc))
 

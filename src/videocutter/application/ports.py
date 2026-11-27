@@ -26,6 +26,10 @@ class VideoProcessingError(Exception):
 class VideoDownloadError(Exception):
     """Raised when downloading a video from a URL fails."""
 
+    def __init__(self, message: str, error_code: str | None = None) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
 
 class SegmentDurationError(Exception):
     """Raised when one or more segments exceed the actual source video duration."""

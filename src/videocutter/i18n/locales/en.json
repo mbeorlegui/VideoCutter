@@ -45,7 +45,7 @@
   "segments.col_start": "Start",
   "segments.col_end": "End",
   "segments.col_duration": "Duration",
-  "segments.col_title": "Title / Track name",
+  "segments.col_title": "Title / Track",
   "segments.col_status": "Status",
   "segments.status_ok": "OK",
   "segments.summary_valid": "{valid} clip(s) ready · Total duration: {duration}",
@@ -79,7 +79,9 @@
   "result.title": "Export complete",
   "result.body_concat": "Merged video created with {count} clip(s) ({duration}).",
   "result.body_separate": "Exported {count} separate clips ({duration} total).",
+  "result.elapsed": "Time elapsed: {elapsed}",
   "result.path_label": "Location: {path}",
+  "result.play_video": "Play video",
   "result.open_folder": "Open folder",
   "result.close": "Close",
 
@@ -93,6 +95,9 @@
   "error.missing_output_dir": "Choose an output folder to save the result.",
   "error.ffmpeg_missing": "FFmpeg was not found ({path}). Please reinstall the app or run the FFmpeg fetch script.",
   "error.cancelled": "Processing was cancelled by the user.",
+  "error.no_internet": "No internet connection detected.\nPlease reconnect to a network and try downloading the video again.",
+  "error.connection_lost": "Internet connection was lost during the download.\nPlease check your connection, reconnect, and try again.",
+  "error.video_unavailable": "The video is unavailable or does not exist.\nPlease check that the URL is correct and try again.",
   "error.unexpected": "An error occurred while processing:\n{detail}",
 
   "parse.ERR_INVALID_FORMAT": "Invalid format. Use Start - End (e.g. 12:30 - 12:45 Title)",
