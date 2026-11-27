@@ -13,6 +13,7 @@ venv/
 build/
 dist/
 packaging/output/
+VideoCutter.exe
 *.spec.bak
 
 # Bundled binaries (downloaded via packaging/fetch_ffmpeg.ps1)

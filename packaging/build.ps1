@@ -6,13 +6,20 @@ Set-Location $ProjectRoot
 Write-Host "1/3 Ensuring FFmpeg & FFprobe are available..."
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "fetch_ffmpeg.ps1")
 
-Write-Host "2/3 Building standalone bundle with PyInstaller..."
+Write-Host "2/3 Building standalone VideoCutter.exe with PyInstaller..."
 & uv run pyinstaller --noconfirm --clean (Join-Path $PSScriptRoot "videocutter.spec")
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed."
 }
 
-Write-Host "Portable bundle ready at: $ProjectRoot\dist\VideoCutter\VideoCutter.exe"
+$DistExe = Join-Path $ProjectRoot "dist\VideoCutter.exe"
+$RootExe = Join-Path $ProjectRoot "VideoCutter.exe"
+if (Test-Path $DistExe) {
+    Copy-Item -Path $DistExe -Destination $RootExe -Force
+    Write-Host "Standalone executable ready at: $RootExe"
+} else {
+    throw "Expected executable not found at $DistExe"
+}
 
 Write-Host "3/3 Looking for Inno Setup Compiler (ISCC.exe)..."
 $IsccCandidates = @(
