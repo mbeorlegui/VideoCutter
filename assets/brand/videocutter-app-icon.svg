@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">VideoCutter App Icon</title>
+  <rect x="4" y="4" width="248" height="248" rx="64" fill="#14B8A6"/>
+  <g id="symbol" transform="translate(32 38) scale(0.75)">
+    <path fill="#042423" fill-rule="evenodd" d="
+      M 24 38
+      H 78
+      L 124 117.7
+      L 97 164.4
+      L 24 38 Z
+
+      M 48 56
+      H 68
+      L 78 73.3
+      H 58 Z
+
+      M 72 97.6
+      H 92
+      L 102 114.9
+      H 82 Z
+    "/>
+    <path fill="#042423" d="
+      M 178 38
+      H 232
+      L 128 218
+      L 101 171.3
+      L 178 38 Z
+    "/>
+  </g>
+</svg>

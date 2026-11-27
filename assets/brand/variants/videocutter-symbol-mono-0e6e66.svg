@@ -1,0 +1,31 @@
+<svg fill="#0e6e66" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title>VideoCutter logo</title>
+  <title id="title">VideoCutter — Cinta en V</title>
+  <g id="symbol">
+    <!-- Left film-strip arm descending at exact 60 degrees with 2 bold sprocket cutouts -->
+    <path fill="#0e6e66" fill-rule="evenodd" d="
+      M 24 38
+      H 78
+      L 124 117.7
+      L 97 164.4
+      L 24 38 Z
+
+      M 48 56
+      H 68
+      L 78 73.3
+      H 58 Z
+
+      M 72 97.6
+      H 92
+      L 102 114.9
+      H 82 Z
+    "/>
+    <!-- Right cutting-blade arm ascending at exact 60 degrees across a crisp shear gap -->
+    <path fill="#0e6e66" d="
+      M 178 38
+      H 232
+      L 128 218
+      L 101 171.3
+      L 178 38 Z
+    "/>
+  </g>
+</svg>

@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build & Packaging
+build/
+dist/
+packaging/output/
+*.spec.bak
+
+# Bundled binaries (downloaded via packaging/fetch_ffmpeg.ps1)
+bin/*.exe
+
+# Local runtime / test outputs
+.videocutter_tmp/
+*.vcut.json
+*.mp4
+*.mkv
+*.webm
+*.mov
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
